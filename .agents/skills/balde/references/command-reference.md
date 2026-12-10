@@ -461,6 +461,23 @@ balde transaction add 5000000 "Salary" 1 1
 
 ---
 
+## balde transaction import
+
+**Purpose:** Import a bank CSV into an existing account as uncategorized transactions.
+
+```bash
+balde transaction import bank.csv --format csv --account 1
+balde transaction import bank.csv --format csv --account 1 \
+  --map 'date=Posted,description=Memo,amount=Amount'
+```
+
+Use `balde view accounts --json` to find the destination account ID. The command
+validates the CSV before writing and skips rows with the same date, amount, and
+description within the destination account. For supported formats and examples,
+see the README in the Balde repository.
+
+---
+
 ## balde allocate
 
 **Purpose:** Allocate money from rain to a specific bucket
@@ -805,7 +822,6 @@ These commands are specified in `AGENTS.md` but not yet implemented:
 | Command | Spec |
 |---------|------|
 | `balde config set locale <code>` | Not implemented — no `config` command |
-| `balde transaction import <file> --format csv` | Not implemented — `import/` directory empty |
 | `balde transaction categorize` | Not implemented |
 | `--quiet` flag | Not implemented anywhere |
 

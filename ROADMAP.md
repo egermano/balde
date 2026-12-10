@@ -7,10 +7,10 @@ when they ship.
 
 ## Now — the road to v0.1.0 stable
 
-### 1. CSV import
+### 1. CSV import — ✅ shipped
 
 - **Problem:** entering transactions by hand is the biggest daily friction; bank exports are where the data already lives.
-- **Done when:** `balde transaction import <file> --format csv` creates uncategorized transactions with column mapping and duplicate detection (date + amount + description), with tests for empty rows, negative amounts and varied date formats. Planned pipeline is described in [`AGENTS.md`](AGENTS.md#csv-import-pipeline-planned-not-built).
+- **Shipped in:** `balde transaction import <file> --format csv --account <id>` creates uncategorized transactions with column mapping and duplicate detection within the destination account ([#52](https://github.com/egermano/balde/issues/52)). See the [import pipeline](AGENTS.md#csv-import-pipeline).
 
 ### 2. Encrypted-migration integrity — ✅ shipped
 

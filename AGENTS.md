@@ -47,6 +47,7 @@ cli/      — Cobra CLI layer. Thin — parses args, calls app, formats output. 
 plugin/   — Plugin runtime: manifest validation, lockfile pinning, verified subprocess execution.
 plugins/  — Bundled plugins (vacation planner).
 docs/     — Plugin docs (docs/plugins) and internal planning notes (docs/internal).
+import/   — Parse bank exports into validated records for the CLI.
 ```
 
 ### Dependency rule (violating this breaks the project)
@@ -64,7 +65,7 @@ cli ──→ app ──→ core ←── store
 
 ### Planned, not built yet (do not reference as existing)
 
-CSV/OFX/QIF import (`import/`), i18n locale dictionaries (`i18n/`), report formatting (`report/`). The internal roadmap lives in `docs/internal/`.
+OFX/QIF import, i18n locale dictionaries (`i18n/`), report formatting (`report/`). The internal roadmap lives in `docs/internal/`.
 
 ### Core domain types
 
@@ -128,8 +129,10 @@ balde account add <name> <type> <balance>
 balde bucket add <name> <target>
 balde bucket delete <id>
 balde transaction add <amount> <desc> <account_id> <bucket_id>
+balde transaction import <file> --format csv --account <id> [--map <mapping>]
 balde allocate <amount> <bucket_id> [--force]
 balde rain                           # Show unallocated money
+balde view accounts [--json]
 balde view buckets [--json]
 balde view transactions [--json]
 balde status [--json]                # JSON snapshot of entire budget state
@@ -167,18 +170,17 @@ Commands other than `init`/`unlock` run from the budget directory.
 - Max 8 buckets — system must warn if exceeded (2 custom buckets available in free tier).
 - MVP language: English only (i18n infrastructure is planned, not built)
 - One currency per budget
-- CSV import is planned, not built; OFX/QIF post-MVP
+- CSV is the only supported import format; OFX/QIF post-MVP
 - No transfer between buckets (allocate-from-rain only)
 - No multi-user, no cloud sync, no web UI
 - Plugin system exists but is **experimental** (gated behind `--experimental`)
 
-## CSV Import Pipeline (planned, not built)
+## CSV Import Pipeline
 
-1. Read file → parse rows into raw records
-2. Map columns (date, description, amount) using user-provided or default mapping
-3. Deduplicate against existing transactions (match on date + amount + description)
-4. Create transactions as "uncategorized" (no bucket)
-5. User/agent assigns buckets via `balde transaction categorize`
+1. Read the file and map columns (date, description, amount) using user-provided or default mapping.
+2. Validate the rows and parse amounts as exact integer cents before writing.
+3. Deduplicate within the file and against existing transactions in the destination account (calendar date, amount, description).
+4. Create transactions as uncategorized (no bucket). Categorization via CLI is not yet implemented.
 
 ## i18n & Currency Design
 

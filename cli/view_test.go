@@ -5,129 +5,97 @@ import (
 	"encoding/json"
 	"os"
 	"path/filepath"
-	"strings"
+	"reflect"
 	"testing"
 
 	"github.com/egermano/balde/cli"
 	"github.com/egermano/balde/store"
 )
 
-func TestViewCmd_AccountsTextUsesBudgetConfigAndDirectory(t *testing.T) {
-	budgetDir := t.TempDir()
-	otherDir := t.TempDir()
-	if err := os.Chdir(otherDir); err != nil {
-		t.Fatal(err)
-	}
-	t.Cleanup(func() { _ = os.Chdir(otherDir) })
-
-	initCmd := cli.NewRootCmd()
-	initCmd.SetArgs([]string{"init", "--dir", budgetDir})
-	initCmd.SetIn(strings.NewReader("n\n"))
-	if err := initCmd.Execute(); err != nil {
-		t.Fatalf("init: %v", err)
-	}
-
-	dbPath := filepath.Join(budgetDir, "balde.db")
-	config, err := store.ReadConfig(dbPath)
-	if err != nil {
-		t.Fatalf("read config: %v", err)
-	}
-	config.CurrencySymbol = "R$"
-	config.DecimalSeparator = ","
-	config.ThousandsSeparator = "."
-	if err := store.WriteConfig(dbPath, config); err != nil {
-		t.Fatalf("write config: %v", err)
-	}
-
-	addCmd := cli.NewRootCmd()
-	addCmd.SetArgs([]string{"account", "add", "My Checking", "checking", "123456", "--dir", budgetDir})
-	if err := addCmd.Execute(); err != nil {
-		t.Fatalf("account add: %v", err)
+func TestViewCmd_Accounts(t *testing.T) {
+	t.Chdir(t.TempDir()) // Run from outside each budget directory.
+	tests := []struct {
+		name     string
+		accounts [][]string
+		wantText string
+		wantJSON string
+	}{
+		{
+			name:     "empty",
+			wantJSON: `[]`,
+		},
+		{
+			name: "multiple accounts",
+			accounts: [][]string{
+				{"My Checking", "checking", "123456"},
+				{"Credit Card", "credit", "-50000"},
+			},
+			wantText: "1\tMy Checking\tchecking\tR$1.234,56\n2\tCredit Card\tcredit\t-R$500,00\n",
+			wantJSON: `[
+				{"id":"1","name":"My Checking","type":"checking","balance":123456},
+				{"id":"2","name":"Credit Card","type":"credit","balance":-50000}
+			]`,
+		},
 	}
 
-	var buf bytes.Buffer
-	cmd := cli.NewRootCmd()
-	cmd.SetArgs([]string{"view", "accounts", "--dir", budgetDir})
-	cmd.SetOut(&buf)
-	if err := cmd.Execute(); err != nil {
-		t.Fatalf("view accounts: %v", err)
-	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			budgetDir := t.TempDir()
+			run := func(args ...string) []byte {
+				t.Helper()
+				var buf bytes.Buffer
+				cmd := cli.NewRootCmd()
+				cmd.SetArgs(append([]string{"--dir", budgetDir}, args...))
+				cmd.SetOut(&buf)
+				if err := cmd.Execute(); err != nil {
+					t.Fatalf("%v: %v", args, err)
+				}
+				return buf.Bytes()
+			}
+			run("init", "--no-encryption")
 
-	want := "1\tMy Checking\tchecking\tR$1.234,56\n"
-	if got := buf.String(); got != want {
-		t.Fatalf("output = %q, want %q", got, want)
-	}
-}
+			dbPath := filepath.Join(budgetDir, "balde.db")
+			config, err := store.ReadConfig(dbPath)
+			if err != nil {
+				t.Fatalf("read config: %v", err)
+			}
+			config.CurrencySymbol = "R$"
+			config.DecimalSeparator = ","
+			config.ThousandsSeparator = "."
+			if err := store.WriteConfig(dbPath, config); err != nil {
+				t.Fatalf("write config: %v", err)
+			}
+			for _, account := range tt.accounts {
+				run(append([]string{"account", "add", "--"}, account...)...)
+			}
 
-func TestViewCmd_AccountsJSON(t *testing.T) {
-	dir := t.TempDir()
-	if err := os.Chdir(dir); err != nil {
-		t.Fatal(err)
-	}
-	setupInitBudget(t)
+			if got := string(run("view", "accounts")); got != tt.wantText {
+				t.Errorf("text output = %q, want %q", got, tt.wantText)
+			}
 
-	addCmd := cli.NewRootCmd()
-	addCmd.SetArgs([]string{"account", "add", "Savings", "savings", "500000"})
-	if err := addCmd.Execute(); err != nil {
-		t.Fatalf("account add: %v", err)
-	}
-
-	var buf bytes.Buffer
-	cmd := cli.NewRootCmd()
-	cmd.SetArgs([]string{"view", "accounts", "--json"})
-	cmd.SetOut(&buf)
-	if err := cmd.Execute(); err != nil {
-		t.Fatalf("view accounts: %v", err)
-	}
-
-	var accounts []map[string]any
-	if err := json.Unmarshal(buf.Bytes(), &accounts); err != nil {
-		t.Fatalf("parse JSON: %v\noutput: %s", err, buf.String())
-	}
-	if len(accounts) != 1 {
-		t.Fatalf("accounts count = %d, want 1", len(accounts))
-	}
-
-	wantKeys := []string{"id", "name", "type", "balance"}
-	got := accounts[0]
-	for _, key := range wantKeys {
-		if _, ok := got[key]; !ok {
-			t.Errorf("account JSON missing key %q, got keys: %v", key, mapKeys(got))
-		}
-	}
-	if _, ok := got["ID"]; ok {
-		t.Errorf("account JSON has untagged key %q, got keys: %v", "ID", mapKeys(got))
-	}
-	if got["id"] != "1" || got["name"] != "Savings" || got["type"] != "savings" || got["balance"] != float64(500000) {
-		t.Errorf("account = %v", got)
-	}
-}
-
-func mapKeys(m map[string]any) []string {
-	keys := make([]string, 0, len(m))
-	for k := range m {
-		keys = append(keys, k)
-	}
-	return keys
-}
-
-func TestViewCmd_AccountsEmptyJSONIsArray(t *testing.T) {
-	dir := t.TempDir()
-	if err := os.Chdir(dir); err != nil {
-		t.Fatal(err)
-	}
-	setupInitBudget(t)
-
-	var buf bytes.Buffer
-	cmd := cli.NewRootCmd()
-	cmd.SetArgs([]string{"view", "accounts", "--json"})
-	cmd.SetOut(&buf)
-	if err := cmd.Execute(); err != nil {
-		t.Fatalf("view accounts: %v", err)
-	}
-
-	if got := strings.TrimSpace(buf.String()); got != "[]" {
-		t.Fatalf("output = %q, want []", got)
+			viewJSON := run("view", "accounts", "--json")
+			var status struct {
+				Accounts json.RawMessage `json:"accounts"`
+			}
+			if err := json.Unmarshal(run("status", "--json"), &status); err != nil {
+				t.Fatalf("parse status JSON: %v", err)
+			}
+			decodeAccounts := func(data []byte) []map[string]json.RawMessage {
+				t.Helper()
+				var accounts []map[string]json.RawMessage
+				if err := json.Unmarshal(data, &accounts); err != nil {
+					t.Fatalf("parse accounts JSON %s: %v", data, err)
+				}
+				return accounts
+			}
+			view := decodeAccounts(viewJSON)
+			if !reflect.DeepEqual(view, decodeAccounts([]byte(tt.wantJSON))) {
+				t.Errorf("view accounts JSON = %s, want %s", viewJSON, tt.wantJSON)
+			}
+			if !reflect.DeepEqual(view, decodeAccounts(status.Accounts)) {
+				t.Errorf("view accounts JSON = %s, status accounts JSON = %s", viewJSON, status.Accounts)
+			}
+		})
 	}
 }
 

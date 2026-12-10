@@ -120,6 +120,30 @@ balde status --json                           # full snapshot — for scripts an
 
 `balde allocate` asks for confirmation when the amount exceeds available rain; `--force` skips it. Run commands from the budget directory. Every command also accepts `--dir`, except `unlock`, `lock` and `encrypt`, which take `--db <path>` instead.
 
+### Import transactions from CSV
+
+Use `balde view accounts --json` to find the target account ID, then run:
+
+```sh
+balde transaction import bank.csv --format csv --account 1
+balde transaction import bank.csv --format csv --account 1 \
+  --map 'date=Booked On,description=Merchant,amount=Net Amount'
+```
+
+Use a comma-separated file with a header row. Header names are case-insensitive and surrounding spaces are ignored. Balde checks these names in order for each field; `--map` can override any or all three:
+
+| Field | Default headers, in order |
+| --- | --- |
+| Date | Date, Transaction Date, Posting Date, Posted Date |
+| Description | Description, Memo, Payee, Details, Name |
+| Amount | Amount, Transaction Amount |
+
+Dates can be `YYYY-MM-DD`, `YYYY/MM/DD`, `M/D/YYYY` (month first), `D-M-YYYY` (day first), or RFC 3339 timestamps. A timestamp uses the calendar date as written, without shifting it to UTC first. Amounts are in **currency units**, unlike `transaction add`: `-12.34` is a 1,234-cent expense. Use the budget's configured decimal and thousands separators and quote CSV cells containing a comma. Amounts may have up to two decimal digits; currency symbols aren't accepted.
+
+Balde skips blank rows and validates the whole file before adding any transactions. It skips duplicates in the file and in the target account's history when the calendar date, exact cents, and description all match. Imported transactions have no bucket. The command prints the numbers imported and skipped; use `balde view transactions --json` to inspect the results.
+
+### Encryption and plugins
+
 Encryption (optional, set at init or added later):
 
 ```sh
@@ -239,6 +263,7 @@ core/      Domain model (Budget, Account, Bucket, Transaction, rain math). Pure 
 store/     SQLite persistence + AES-256-GCM encryption and session handling (pure Go, no CGO).
 app/       Application services: typed operations with the stable JSON wire schema (DTOs).
 cli/       Cobra CLI. Parses args, calls app, formats output. Supports --json.
+import/    CSV parsing and validation; no database access.
 plugin/    Plugin runtime: manifest validation, lockfile pinning, verified subprocess execution.
 plugins/   Bundled plugins (vacation planner) — examples of the plugin format.
 version/   Build metadata injected at compile time.
@@ -249,7 +274,7 @@ scripts/   Installer smoke tests used by CI.
 
 Dependency rule: `core` is a pure library — no SQLite, no filesystem, no user-facing strings. `store` implements the `Store` interface defined in `core`. `app` sits between `cli` and `core`, exposing DTOs so core types never cross the wire.
 
-**Planned, not built yet:** CSV import, i18n locales, report formatting. The internal roadmap lives in [`docs/internal/`](docs/internal/).
+**Planned, not built yet:** OFX and QIF import, i18n locales, report formatting. The internal roadmap lives in [`docs/internal/`](docs/internal/).
 
 ## Contributing
 

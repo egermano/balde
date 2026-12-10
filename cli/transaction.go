@@ -19,6 +19,7 @@ func newTransactionCmd() *cobra.Command {
 
 	cmd.AddCommand(newTransactionAddCmd())
 	cmd.AddCommand(newTransactionDeleteCmd())
+	cmd.AddCommand(newTransactionImportCmd())
 	return cmd
 }
 
