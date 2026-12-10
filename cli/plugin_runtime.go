@@ -15,7 +15,11 @@ import (
 // available as normal root commands. A malformed or absent lockfile leaves
 // the base CLI usable; `balde plugin list` reports lockfile errors directly.
 func registerInstalledPluginCommands(root *cobra.Command) {
-	lock, err := plugin.ReadLockfile(pluginProjectDirFromArgs(os.Args[1:]))
+	registerInstalledPluginCommandsFrom(root, pluginProjectDirFromArgs(os.Args[1:]))
+}
+
+func registerInstalledPluginCommandsFrom(root *cobra.Command, dir string) {
+	lock, err := plugin.ReadLockfile(dir)
 	if err != nil {
 		return
 	}
@@ -39,6 +43,9 @@ func registerInstalledPluginCommands(root *cobra.Command) {
 }
 
 func newInstalledPluginCmd(entry plugin.LockEntry, capability plugin.Capability) *cobra.Command {
+	if capability.ReportExport {
+		return newReportExportCmd(entry, capability)
+	}
 	cmd := &cobra.Command{
 		Use:   capability.Name + " [args...]",
 		Short: capability.Description,

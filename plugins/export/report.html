@@ -1,0 +1,54 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; style-src 'unsafe-inline'; base-uri 'none'; form-action 'none'">
+<title>{{.Title}} · Balde</title>
+<style>
+:root{color-scheme:dark;--page:#0d1117;--panel:#151a22;--deep:#010409;--ink:#f0f6fc;--muted:#9198a1;--line:#484f58;--accent:#8dd6ff;--danger:#ff7b72}
+*{box-sizing:border-box}
+body{margin:0;background:var(--page);color:var(--ink);font:15px/1.5 "Mona Sans","Segoe UI",sans-serif}
+main{max-width:76rem;margin:auto;padding:clamp(1rem,5vw,4rem)}
+header{border-bottom:1px solid var(--line);padding-bottom:1.25rem;margin-bottom:1.75rem}
+.eyebrow{color:var(--accent);font:600 .75rem/1.5 ui-monospace,monospace;letter-spacing:.12em;text-transform:uppercase}
+h1{font-size:clamp(2rem,5vw,3rem);font-weight:500;letter-spacing:-.035em;margin:.2em 0}
+.source{color:var(--muted);font-family:ui-monospace,monospace;margin:0}
+section+section{margin-top:1.5rem}
+h2{font-size:1rem;font-weight:600;margin:0 0 .6rem}
+.frame{border:1px solid var(--line);border-radius:8px;overflow:auto;background:var(--deep)}
+table{border-collapse:collapse;width:100%;text-align:left}
+th,td{padding:.65rem .85rem;vertical-align:top}
+th{background:var(--panel);font-size:.82rem;white-space:nowrap}
+td{border-top:1px solid #24292f;white-space:pre-wrap;overflow-wrap:anywhere}
+.number{text-align:right;font-variant-numeric:tabular-nums}
+.negative{color:var(--danger)}
+.empty{padding:.75rem .85rem;margin:0;color:var(--muted)}
+:focus-visible{outline:2px solid var(--accent);outline-offset:2px}
+</style>
+</head>
+<body>
+<main>
+<header>
+<div class="eyebrow">Balde / Report</div>
+<h1>{{.Title}}</h1>
+<p class="source">{{.Source}}</p>
+</header>
+{{range $i, $table := .Tables}}
+<section aria-labelledby="section-{{$i}}">
+<h2 id="section-{{$i}}">{{.Title}}</h2>
+{{if .Rows}}
+<div class="frame" tabindex="0" role="region" aria-labelledby="section-{{$i}}">
+<table>
+<thead><tr>{{range .Columns}}<th scope="col"{{if .Numeric}} class="number"{{end}}>{{.Label}}</th>{{end}}</tr></thead>
+<tbody>{{range .Rows}}
+<tr>{{range $col, $cell := .}}<td class="{{if (index $table.Columns $col).Numeric}}number{{end}}{{if $cell.Negative}} negative{{end}}">{{$cell.Text}}</td>{{end}}</tr>{{end}}
+</tbody>
+</table>
+</div>
+{{else}}<div class="frame"><p class="empty">No rows to display.</p></div>{{end}}
+</section>
+{{end}}
+</main>
+</body>
+</html>

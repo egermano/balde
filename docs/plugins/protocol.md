@@ -52,3 +52,44 @@ Return both human and agent-friendly forms where possible:
 ```
 
 Balde prints `text` normally and emits `json` for `--json`.
+
+## Report export commands
+
+A command capability with `"report_export": true` and read permission
+`"reports"` opts into host-managed report export. For that command the host
+provides help, parses the source and output options, and sends only the
+selected report. Other host calls, including budget writes, are not available
+during rendering. Ordinary commands keep the lifecycle above.
+
+`command/execute` includes a `report` object:
+
+```json
+{
+  "format": "html",
+  "source": "rain",
+  "title": "Unallocated money (rain)",
+  "tables": [{
+    "title": "Available to allocate",
+    "columns": [{"label": "Amount", "numeric": true}],
+    "rows": [[{"text": "-$12.50", "negative": true}]]
+  }]
+}
+```
+
+`format` is `html` or `pdf`. Cells are plain text, not HTML. `numeric`
+hints at right alignment; optional `wide` hints at extra column space.
+`negative` is an optional display hint. The host formats currency while
+building the report model.
+
+Send artifact bytes in sequential `host/appendArtifact` calls with
+`{"offset": 0, "data": "<base64>"}`. Advance `offset` by the number of decoded
+bytes after each successful response. Use nonempty chunks of at most 256 KiB.
+After the last acknowledgement, return
+`{"text":"","json":{"format":"html","size":1234}}`, substituting the actual
+format and total decoded size. The report input and the completed artifact
+are each bounded to 32 MiB. The host validates the artifact before launch or
+save; partial transfers are never delivered. HTML starts with
+`<!doctype html>` and PDF starts with `%PDF-`.
+
+The host constructs the data URL or the save path. The plugin must not launch
+a browser, save an artifact itself, or pass report content to diagnostics.
