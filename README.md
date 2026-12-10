@@ -6,6 +6,10 @@
 
 A local-first budget manager that implements the [bucket (envelope) method](https://www.budgetwithbuckets.com/guide/everything/) in a single SQLite file — usable straight from the terminal, and safe for AI agents to operate on your behalf.
 
+<p align="center">
+  <img src="docs/assets/balde-bucket.png" alt="A steel bucket catching blue raindrops on a dark drafting grid" width="480">
+</p>
+
 ## Table of Contents
 
 - [Overview](#overview)
