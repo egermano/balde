@@ -115,16 +115,17 @@ The CLI stores all amounts as **integer cents**. Format them using integer arith
 
 ## JSON Parsing Guidelines
 
-When parsing JSON from `balde status --json`, `balde view buckets --json`, or `balde view transactions --json`:
+`balde status --json` returns a snapshot object. The `balde view ... --json`
+commands return top-level arrays, not snapshot fields. Both `balde view accounts
+--json` and the snapshot's `accounts` field return `[]` when there are no accounts.
 
-**Handle null fields:**
+**Handle null lists defensively when reading older output:**
 ```bash
-# Use jq to convert null to empty array
-accounts=$(echo "$json" | jq '.accounts // []')
-transactions=$(echo "$json" | jq '.transactions // []')
+# From balde view accounts --json:
+accounts=$(printf '%s\n' "$json" | jq '. // []')
+# From balde status --json:
+accounts=$(printf '%s\n' "$json" | jq '.accounts // []')
 ```
-
-**Why:** When no accounts or transactions exist, the CLI returns `null` instead of `[]`, which would crash code expecting an array.
 
 ## Command Workflows
 
@@ -169,6 +170,19 @@ Parse the JSON and present as:
 **Date format:** Preserve the full RFC3339 timestamp from JSON (for example, `2026-05-29T17:17:14Z`). The plain `balde view transactions` command is different: it displays date only as `YYYY-MM-DD`.
 
 **Why show all data:** `status` is the "dashboard" command — users want the full picture in one glance.
+
+### balde view accounts
+List accounts without fetching the rest of the budget snapshot.
+
+```bash
+cd /path/to/budget && balde view accounts --json
+```
+
+Each account has `id`, `name`, `type`, and `balance`, just like in `status`.
+Format `balance` from integer cents using the budget's currency settings. Show
+the results in an ID, Name, Type, and Balance table, or say "No accounts yet" if
+the array is empty. Without `--json`, the CLI prints one tab-separated row
+per account and no rows for an empty budget.
 
 ### balde view buckets
 List all buckets with their allocation status.
@@ -479,7 +493,6 @@ An example of this structure is at the end of `references/command-reference.md`.
 The skill works around these current CLI limitations:
 
 - **No account deletion:** Accounts cannot be deleted once created; archive-style flows only exist for buckets (`balde bucket delete <id>` archives).
-- **No separate account view:** To see accounts, use `balde status --json` (no `balde view accounts` command).
 - **No transaction update:** Transactions cannot be edited once created (`balde transaction delete <id>` exists; edits require delete + re-add).
 
 ## References

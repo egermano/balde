@@ -130,6 +130,7 @@ balde bucket delete <id>
 balde transaction add <amount> <desc> <account_id> <bucket_id>
 balde allocate <amount> <bucket_id> [--force]
 balde rain                           # Show unallocated money
+balde view accounts [--json]
 balde view buckets [--json]
 balde view transactions [--json]
 balde status [--json]                # JSON snapshot of entire budget state
