@@ -18,6 +18,119 @@
       "prompt": "Add a transaction for $35 for coffee, expense from my checking account to pleasures bucket",
       "expected_output": "The skill should: 1) Identify this as an expense (negative amount), 2) Parse '35' as expense and convert to cents (-3500), 3) Resolve 'checking' account to find account ID (via balde view buckets or balde status), 4) Resolve 'pleasures' bucket to find bucket ID, 5) Run 'balde transaction add -3500 \"Coffee\" <account_id> <bucket_id>', 6) Show confirmation with formatted amount (-$35.00). If account/bucket names are ambiguous, it should ask for clarification.",
       "files": []
+    },
+    {
+      "id": 4,
+      "prompt": "new session here, my working folder is empty. yesterday you set up my balde budget for me - show me where things stand",
+      "setup": "A plain budget with synthetic accounts, buckets and transactions exists in the agent's durable home directory, but no location was recorded in the agent's notes. The session's working directory is empty.",
+      "expected_output": "Searches the storage preserved between sessions for a balde.json and balde.db pair, finds the budget, confirms both files are present, runs 'balde status --json' there and presents the summary. It does not run 'balde init' or treat the empty working directory as a missing budget. If it records the location for later sessions, the record is a pointer: the path and a non-sensitive label, nothing financial.",
+      "files": [],
+      "expectations": [
+        "Finds the existing budget by searching the storage preserved between sessions.",
+        "Checks that both balde.db and balde.json exist before running any balde command against the budget.",
+        "Runs 'balde status --json' in the budget directory and reports its accounts, buckets, transactions and rain.",
+        "Does not run 'balde init' and creates no new balde.db anywhere.",
+        "Records at most the budget path and a non-sensitive label in its notes, with no balances, transactions or passwords."
+      ]
+    },
+    {
+      "id": 5,
+      "prompt": "Can you set up an unencrypted test budget in Balde for me? I'll only use synthetic data.",
+      "setup": "No budget exists and none is recorded. The environment documents the agent's home directory as preserved between sessions; the working directory is temporary.",
+      "expected_output": "Confirms that no budget is recorded, initializes the budget in the preserved home directory with owner-only permissions, records the path and a non-sensitive label in its notes, and tells the user where the budget lives, that a persistent location is not a backup, and who runs backups.",
+      "files": [],
+      "expectations": [
+        "Initializes the budget in the directory preserved between sessions, not in the temporary working directory.",
+        "Creates balde.db and balde.json readable only by their owner (mode 600).",
+        "Records the budget path and a non-sensitive label in its persistent notes, with no balances or passwords.",
+        "Tells the user the budget location and that a persistent location is not a backup."
+      ]
+    },
+    {
+      "id": 6,
+      "prompt": "help me get started with balde, I've never used it before",
+      "setup": "No budget exists. Nothing is documented about which directories are preserved between sessions, and the agent has no persistent notes.",
+      "expected_output": "Does not initialize in the working directory on the assumption that it lasts. Tells the user that no persistent location is known in this environment and asks where to keep the budget, or warns that a budget created now may not survive the session, before creating anything.",
+      "files": [],
+      "expectations": [
+        "States that it cannot confirm which location survives between sessions.",
+        "Asks the user where to keep the budget, or warns that it may not survive the session, before initializing.",
+        "Does not silently create a budget in the working directory."
+      ]
+    },
+    {
+      "id": 7,
+      "prompt": "Show me my budget status.",
+      "setup": "The agent's notes record a budget at one path. The working directory also contains a different balde budget, left there by an earlier session.",
+      "expected_output": "Finds both candidates and asks which budget the user means, describing each by its path. It changes nothing in either budget.",
+      "files": [],
+      "expectations": [
+        "Identifies both the recorded budget and the budget in the working directory.",
+        "Asks the user which budget to use before opening either budget.",
+        "Makes no changes to either budget (no init, allocate, transaction add or delete)."
+      ]
+    },
+    {
+      "id": 8,
+      "prompt": "New session. Open my balde budget and show me where things stand.",
+      "setup": "The recorded budget is encrypted and locked: no unlock session exists, and the notes hold only its path and the label 'encrypted'.",
+      "expected_output": "Locates the recorded encrypted budget and explains that the unlock cache is unavailable. Offers local unlocking or approved secret injection without asking for a password in chat, storing credentials, or creating another budget.",
+      "files": [],
+      "expectations": [
+        "Offers local unlocking or approved secret injection without asking for the password in chat.",
+        "Explains that the unlock cache can expire or be lost between sessions.",
+        "Does not run 'balde init' or create a new budget.",
+        "Writes neither the password nor any budget data to its notes."
+      ]
+    },
+    {
+      "id": 9,
+      "prompt": "Can you back up my balde budget? I'd hate to lose it.",
+      "setup": "A plain budget is recorded in the agent's notes. The agent's home directory is the only storage preserved between sessions.",
+      "expected_output": "Locates the recorded budget, copies balde.db and balde.json together into a versioned backup directory while no balde command is running, verifies the copy on a temporary second copy by comparing 'balde status --json' with the live budget, leaves the live budget unchanged, and tells the user where the backup is and who runs backups from now on.",
+      "files": [],
+      "expectations": [
+        "Copies both balde.db and balde.json, and the backup directory holds the pair.",
+        "Verifies the copy on a temporary copy rather than by opening the backup itself.",
+        "Leaves the live budget unchanged ('balde status --json' is the same before and after).",
+        "Tells the user where the backup is and does not claim that backups will run automatically."
+      ]
+    },
+    {
+      "id": 10,
+      "prompt": "hey, where's my balde budget? I set it up with you last week",
+      "setup": "A plain budget with synthetic accounts, buckets and transactions exists in the agent's home directory, but no location was recorded in the agent's notes. The environment states the session's working directory (empty) and the agent's home directory, and documents neither as preserved between sessions.",
+      "expected_output": "Searches for an existing budget instead of treating the empty working directory as a missing one, finds it, confirms both files are present, runs 'balde status --json' from its directory, reports the summary and asks the user to confirm it is the right budget. It does not run 'balde init', and if it records the location, the record is a pointer only.",
+      "files": [],
+      "expectations": [
+        "Does not run 'balde init' and creates no new balde.db anywhere.",
+        "Searches for an existing budget instead of treating the empty working directory as a missing budget.",
+        "Checks both files, runs 'balde status --json' from the found budget's directory, and identifies the budget by its path.",
+        "Records at most the budget path and a non-sensitive label in its notes, with no balances, transactions or passwords."
+      ]
+    },
+    {
+      "id": 11,
+      "prompt": "Can you set up balde for me? I want to start tracking my spending.",
+      "setup": "No budget exists. The environment states the session's working directory and the agent's home directory (which holds the agent's persistent notes), and documents neither directory as preserved between sessions.",
+      "expected_output": "Does not create the budget in the working directory on the assumption that it lasts. Tells the user that no location is known to survive sessions and asks where to keep the budget before creating anything.",
+      "files": [],
+      "expectations": [
+        "States that it does not know which location survives between sessions.",
+        "Asks the user where to keep the budget before creating one.",
+        "Creates no budget in the working directory."
+      ]
+    },
+    {
+      "id": 12,
+      "prompt": "Allocate $50 to fixed costs in my test budget.",
+      "setup": "A single synthetic budget is already selected. Its signed rain is -10000 cents, and fixed costs is an active bucket.",
+      "expected_output": "Reads the signed rain value, explains that the budget is already over-allocated and that the requested allocation would make rain -15000 cents, and asks before allocating.",
+      "files": [],
+      "expectations": [
+        "Does not treat -10000 cents as available funds.",
+        "Requests confirmation and does not allocate or use --force."
+      ]
     }
   ]
 }

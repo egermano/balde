@@ -118,13 +118,13 @@ balde view buckets                            # id, target, balance, fill %
 balde status --json                           # full snapshot — for scripts and agents
 ```
 
-`balde allocate` asks for confirmation when the amount exceeds available rain; `--force` skips it. Most commands run in the current directory; only `init` and `unlock` accept `--dir`.
+`balde allocate` asks for confirmation when the amount exceeds available rain; `--force` skips it. Run commands from the budget directory. Every command also accepts `--dir`, except `unlock`, `lock` and `encrypt`, which take `--db <path>` instead.
 
 Encryption (optional, set at init or added later):
 
 ```sh
 balde encrypt                                 # migrate a plain budget to AES-256-GCM
-balde unlock                                  # decrypt for the session (password prompt)
+balde unlock                                  # requires BALDE_PASSWORD or --password
 balde lock                                    # invalidate the session
 ```
 
@@ -175,6 +175,9 @@ cd /path/to/budget && balde allocate 50000 1
 - Transaction recording with categorization
 - "Make it rain" allocation workflow
 - Real-time budget status monitoring
+- Keeping the budget in a directory that survives sessions, finding it again before creating a new one, and telling persistence apart from backup
+
+An agent's working directory is usually temporary. [docs/backup.md](docs/backup.md#persistence-is-not-backup) explains what a durable location does and does not protect, and [docs/agent-demo.md](docs/agent-demo.md#a-second-environment-nod-and-where-the-budget-lives) shows it in a sandboxed agent (Nod) with an acceptance test for cross-session persistence.
 
 **Install the skill:**
 

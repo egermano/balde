@@ -7,7 +7,7 @@ Complete documentation for every Balde CLI command, including signatures, input/
 | Command | JSON Output | Interactive Prompts |
 |---------|-------------|-------------------|
 | `balde init` | No | Yes (password, encryption) |
-| `balde unlock` | No | Yes (password) |
+| `balde unlock` | No | No (requires a password via flag or environment) |
 | `balde lock` | No | No |
 | `balde encrypt` | No | Yes (password confirmation) |
 | `balde account add` | No | No |
@@ -27,23 +27,32 @@ Complete documentation for every Balde CLI command, including signatures, input/
 
 **Signature:**
 ```bash
-balde init [--password <pass>] [--dir <path>]
+balde init [--password <pass>] [--dir <path>] [--no-encryption] [--non-interactive]
 balde init -p <pass> -d <path>
 ```
 
 **Arguments:** None
 
 **Flags:**
-- `--password`, `-p`: Password for encrypted database (optional)
-- `--dir`, `-d`: Directory to initialize budget in (optional, default: current directory)
+- `--password`, `-p`: Password for the encrypted database (optional)
+- `--dir`, `-d`: Directory to initialize budget in (optional, default: current directory; created if missing)
+- `--no-encryption`: Create a plain database without prompting
+- `--non-interactive`: Never prompt; read the encryption decision from `BALDE_ENCRYPTION`
+
+**How encryption is decided, in order:**
+1. `--no-encryption` → plain database
+2. `--password <pass>` → encrypted database (no confirmation prompt)
+3. `BALDE_ENCRYPTION=true` → encrypted with `BALDE_PASSWORD` (error if it is unset)
+4. `BALDE_ENCRYPTION=false`, or `--non-interactive` with `BALDE_ENCRYPTION` unset → plain database
+5. Otherwise → prompt `Enable encryption? (y/N):` on stdin, then password and confirmation (needs a terminal)
 
 **Prerequisites:**
-- Directory must not contain existing `balde.json` or `balde.db`
+- Check that neither `balde.json` nor `balde.db` exists. A lone `balde.db` is **not** detected by the initial CLI check; `init` can write a new config before failing
 - If `--dir` provided, must be a valid absolute or relative path
 
 **Creates:**
-- `balde.json` — Budget configuration
-- `balde.db` — SQLite database (or `balde.db.backup` if encrypting)
+- `balde.json` — Budget configuration (`0600`)
+- `balde.db` — SQLite database: the umask's default permissions when plain (usually `0644`), `0600` when encrypted. Run `umask 077` first to keep a plain budget owner-only
 
 **Default buckets (created automatically):**
 1. financial freedom
@@ -62,32 +71,40 @@ Budget initialized.
 
 **Examples:**
 
-**Initialize in current directory (plain, unencrypted):**
+**Initialize in current directory (plain, unencrypted, no prompt):**
+```bash
+balde init --no-encryption
+# Creates: balde.json, balde.db
+```
+
+**Initialize in current directory (interactive):**
 ```bash
 balde init
-# Creates: balde.json, balde.db
-# Prompt: "Encrypt database? (y/n)"
+# Prompt: "Enable encryption? (y/N):"
 ```
 
 **Initialize with encryption:**
 ```bash
 balde init --password mysecretpassword
 # Creates: balde.json (encrypted: true), balde.db (encrypted)
-# Prompt: "Confirm password:"
 ```
 
-**Initialize in specific directory:**
+**Initialize in a specific directory:**
 ```bash
-balde init --dir ~/finances
-# Creates: ~/finances/balde.json, ~/finances/balde.db
+umask 077 && balde init --no-encryption --dir ~/finances
+# Creates: ~/finances/balde.json, ~/finances/balde.db (both 0600)
 ```
 
 **Edge cases:**
 
 | Error | Condition |
 |-------|-----------|
-| `budget already initialized in this directory` | `balde.json` or `balde.db` already exists |
-| `passwords do not match` | Confirmation password doesn't match initial |
+| `budget already initialized in this directory` | `balde.json` already exists |
+| `create default bucket <name>: ... bucket "<name>" already exists` | A `balde.db` without `balde.json` was already in the directory: restore the config instead of initializing |
+| `password required when encryption enabled (use --password flag or BALDE_PASSWORD env var)` | `BALDE_ENCRYPTION=true` without a password |
+| `BALDE_ENCRYPTION must be 'true' or 'false'` | Any other value |
+| `read password: <error>` | The encryption prompt needs a terminal and none is attached |
+| `passwords do not match` | Interactive prompt: the confirmation differs from the first password |
 | `create directory: <error>` | `--dir` path invalid or permissions denied |
 | `create db: <error>` | SQLite initialization failed |
 
@@ -114,7 +131,13 @@ balde unlock -p <pass> --db ~/finances/balde.db
 - Must have valid password
 
 **Creates:**
-- Session file at `/tmp/balde-session-<sha256hash>` (valid for 30 minutes)
+- Session file at `<temp dir>/balde-session-<hash>` (valid for 30 minutes, renewed on each command). `<temp dir>` is the OS temp directory (`$TMPDIR`, usually `/tmp`)
+
+**How the session works:**
+- `unlock` ignores `--dir`. `balde.json` is read from the directory that holds the `--db` file
+- The session file name is a hash of the database path **exactly as given**: `balde.db` and `/abs/path/balde.db` are two different sessions. Later commands must address the database the same way, so run everything from the budget directory
+- The unlock cache can expire or disappear when the temp directory is reset
+- The session file holds what balde needs to reopen the database. Treat it as sensitive: never read, copy or record it
 
 **Plain text output:**
 ```
@@ -126,7 +149,7 @@ Session file: /tmp/balde-session-abc123...
 
 **Examples:**
 
-**Unlock with password flag:**
+**Unlock with password flag (from the budget directory):**
 ```bash
 balde unlock --password mysecretpassword
 # Session file created
@@ -139,17 +162,10 @@ balde unlock
 # Uses BALDE_PASSWORD
 ```
 
-**Unlock with interactive prompt:**
-```bash
-balde unlock
-# Prompt: "Enter password:"
-# Prompt: "Confirm password:"
-```
-
 **Unlock specific database:**
 ```bash
 balde unlock --db ~/finances/balde.db
-# Uses custom DB path
+# Uses custom DB path; address the database the same way in later commands
 ```
 
 **Edge cases:**
@@ -157,7 +173,8 @@ balde unlock --db ~/finances/balde.db
 | Error | Condition |
 |-------|-----------|
 | `database is not encrypted` | Plain database, unlock not needed |
-| `password required` | No password provided and no env var |
+| `password required (use --password flag or BALDE_PASSWORD env var)` | No password provided and no env var. There is no interactive prompt |
+| `read config: config not found` | No `balde.json` next to the `--db` file |
 | `unlock failed: <error>` | Wrong password or crypto error |
 
 ---
@@ -174,7 +191,7 @@ balde lock [--db <path>]
 **Arguments:** None
 
 **Flags:**
-- `--db`: Path to budget database (optional, default: `balde.db`)
+- `--db`: Path to budget database (optional, default: `balde.db`). `--dir` is ignored
 
 **Prerequisites:**
 - Database must be encrypted
@@ -227,15 +244,15 @@ balde encrypt -p <pass> --db ~/finances/balde.db
 
 **Flags:**
 - `--password`, `-p`: Password for encryption (optional, uses `BALDE_PASSWORD` env var as fallback)
-- `--db`: Path to budget database (optional, default: `balde.db`)
+- `--db`: Path to budget database (optional, default: `balde.db`). `--dir` is ignored
 
 **Prerequisites:**
 - Database must be plain (not encrypted)
 - Must have password for encryption
 
 **Creates:**
-- Encrypted `balde.db` (replaces original)
-- Backup at `balde.db.backup` (or `balde.db.backup.N` if collision)
+- Encrypted `balde.db` (`0600`; replaces original)
+- Backup at `balde.db.backup` (or `balde.db.backup.N` if collision): the previous **plain** database, with the umask's default permissions (usually `0644`). Delete it once the encrypted budget is verified
 - Session file (same as `unlock`)
 
 **Plain text output:**
@@ -252,7 +269,6 @@ Session created for 30 minutes.
 **Encrypt current database:**
 ```bash
 balde encrypt --password mysecretpassword
-# Prompt: "Confirm password:"
 # Creates: balde.db (encrypted), balde.db.backup
 ```
 
@@ -765,6 +781,23 @@ balde status --json
 
 ---
 
+## Where files live
+
+| File | Created by | Permissions | Back it up? |
+|------|------------|-------------|-------------|
+| `balde.json` | `balde init`, `balde encrypt` | `0600` | Yes, together with `balde.db` |
+| `balde.db` (plain) | `balde init` | umask default, usually `0644` | Yes |
+| `balde.db` (encrypted) | `balde init --password`, `balde encrypt` | `0600` | Yes (it stays encrypted) |
+| `balde.db.backup` | `balde encrypt` | Original file permissions; a **plain** copy | Not a complete backup |
+| `.balde/plugins/` | `balde plugin install` | - | No: code, reinstall instead |
+| `<temp dir>/balde-session-<hash>` | Any command that opens an encrypted database with a password | `0600` | Never: sensitive, and it expires |
+
+Every command accepts `--dir <path>`, except that `unlock`, `lock` and `encrypt` ignore it and use `--db <path-to-balde.db>`.
+
+A plain `balde.db` is one SQLite file in rollback-journal mode: there is no `-wal` or `-shm` sidecar, and each command opens and closes the database, so the two files are complete between commands. Opening a database with any `balde` command rewrites it (and an encrypted one is re-encrypted on every close), so verify backups on a copy. `references/persistence.md` has the procedures.
+
+---
+
 ## Not Yet Implemented (from spec)
 
 These commands are specified in `AGENTS.md` but not yet implemented:
@@ -875,12 +908,10 @@ When converting bucket targets between cycles:
 
 To verify the skill works correctly:
 
-1. **Initialize a test budget:**
+1. **Initialize a test budget.** A temp directory is fine for throwaway test data, and for nothing else:
    ```bash
-   cd /tmp
-   mkdir test-balde
-   cd test-balde
-   balde init
+   test_dir=$(mktemp -d) && cd "$test_dir" || exit 1
+   balde init --no-encryption
    ```
 
 2. **Add test data:**
@@ -900,7 +931,25 @@ To verify the skill works correctly:
 4. **Clean up:**
    ```bash
    cd /tmp
-   rm -rf test-balde
+   rm -r -- "$test_dir"
    ```
 
 This gives you a reproducible test environment for skill development.
+
+---
+
+## Agent Response Structure
+
+The shape the communication contract in SKILL.md produces:
+
+```markdown
+<Optional: What I'm doing>
+I'll check your current bucket allocation status.
+
+<Command output formatted nicely>
+## Buckets Overview
+[... table ...]
+
+<Optional: Insights or next steps>
+You have $500 of rain available. Would you like to allocate to the "fixed costs" bucket?
+```

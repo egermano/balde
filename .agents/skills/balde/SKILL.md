@@ -1,11 +1,11 @@
 ---
 name: balde
-description: Use this whenever the user wants to manage their budget, check finances, allocate money between buckets, view transactions or accounts, run "make it rain" allocations, or interacts with the Balde bucket-budgeting CLI. Also triggers for any financial management task involving the Balde tool.
+description: Use this whenever the user wants to set up, find, resume or manage their budget, check finances, allocate money between buckets, view transactions or accounts, run "make it rain" allocations, or interacts with the Balde bucket-budgeting CLI. Also triggers for any financial management task involving the Balde tool.
 ---
 
 # Balde Budget Manager Skill
 
-A skill for managing a Balde budget through the CLI. This skill runs `balde` commands, parses outputs (preferring JSON where available), converts raw cents to human-readable currency, and presents results as clean markdown tables.
+This skill runs `balde` commands, prefers `--json` output, formats integer cents into the budget's currency and presents results as markdown tables.
 
 ## Installed plugins
 
@@ -24,33 +24,64 @@ all plugin invocations.
 
 ## Prerequisites
 
-First, verify `balde` is installed and accessible:
+First, verify `balde` is installed: run `command -v balde`. If it is missing,
+install it from https://github.com/egermano/balde, in a location that survives
+sessions. A missing binary says nothing about the budget: look for the budget
+files before concluding anything is lost.
 
-```bash
-if ! command -v balde &> /dev/null; then
-    echo "Balde CLI not found. Install it from: https://github.com/egermano/balde"
-    exit 1
-fi
-```
+A budget is two files, `balde.json` and `balde.db`, in one directory, and every
+command runs against that pair in the working directory. Run each command as
+`cd <budget-dir> && balde <command>`, or set the tool's working directory to
+the budget directory. Do not rely on a `cd` from an earlier command still
+being in effect.
 
-All commands must run from a directory containing `balde.json` and `balde.db`. Use one of these patterns:
+Stick to that pattern for every command, including `unlock`, `lock` and
+`encrypt`. They ignore `--dir` (they take `--db <path-to-balde.db>`), and an
+unlock session is tied to the exact database path used, so mixing styles
+leaves an encrypted budget locked.
 
-```bash
-# Pattern 1: cd + command (recommended for bash tool)
-cd /path/to/budget && balde <command>
+## Where the budget lives
 
-# Pattern 2: Use workdir parameter (if available)
-balde <command>  # with workdir=/path/to/budget
-```
+An agent's working directory is usually temporary, and a budget left there
+disappears with the session. These rules keep a budget findable next time;
+procedures are in `references/persistence.md`.
 
-If budget files are missing in the current working directory, tell the user:
+**Resume before you create.** Check the recorded path and working directory.
+If neither locates the budget, search known durable storage or the agent's
+accessible home for candidates, skipping backup folders. If several budgets
+are plausible, list their paths and ask before opening any. Check that both
+files exist and are non-empty before running a command: a partial pair is a
+recovery problem, not permission to initialize. Run `balde status --json` in
+the selected directory before making changes. If no budget is found, ask
+where it lives; an empty working directory is not a reason to run `balde init`.
 
-```
-No budget found in this directory. Navigate to a directory with balde.json and balde.db,
-or run 'balde init [--dir <path>]' to create a new budget.
-```
+**Choose a durable directory.** Create a budget only in a directory the
+environment documents as preserved between sessions. You cannot prove
+persistence from inside one session, so do not assume the working directory or
+a temp folder will last. If nothing is documented, ask the user where to keep
+it. If nothing durable exists, say so instead of promising continuity. Keep
+the budget outside git repositories.
 
-**Important:** Only `balde init` and `balde unlock` support a `--dir` flag. All other commands must be run from within the budget directory.
+**Record how to find it.** After `balde init`, save the budget's absolute path
+and a non-sensitive label in the agent's own persistent instructions or
+memory. The record is a pointer, not a backup: never write balances,
+transactions or passwords into it. If the environment has no such mechanism,
+give the user the exact path and ask them to repeat it next session.
+
+**Protect real data.** Create the budget owner-only: run `umask 077` before
+`balde init`, or `chmod 600 balde.db balde.json` right after (a plain
+`balde.db` is otherwise world-readable). Never publish, commit or upload it.
+Encryption (`balde encrypt`) protects the file at rest, including in backups;
+it hides nothing from the agent or its provider once the budget is unlocked
+and read. Say that before opening a real budget.
+
+**Persistence is not backup.** A directory that survives sessions still loses
+the budget to a mistaken delete or a corrupted file, so never promise backups
+you do not perform. To copy a budget, copy both files while no `balde` command
+is running, under a new dated name each time, and verify the copy by restoring
+it to a temp directory and comparing `balde status --json` with the live
+budget. Never open the backup itself to test it: that rewrites it. Tell the
+user who runs backups and when.
 
 ## Currency Formatting
 
@@ -206,20 +237,18 @@ This amount is the difference between your account balances and bucket allocatio
 Use 'balde allocate <amount> <bucket_id>' to distribute to buckets.
 ```
 
-**Why separate command:** Users often check rain before deciding allocations — this gives them a quick number without the full status overhead.
-
 ### balde allocate <amount> <bucket_id>
 Move money from rain into a specific bucket.
 
-**CRITICAL:** The CLI does NOT prevent over-allocation. You MUST check rain first.
+Check rain before a positive allocation. The CLI prompts on over-allocation
+unless `--force` is used; do not bypass the prompt without confirmation.
 
 **Workflow:**
 1. Parse the amount — if ambiguous whether income/expense, ask: "Is this an allocation (positive) or withdrawal (negative)?"
-2. **Check rain first:**
-   ```bash
-   rain=$(cd /path/to/budget && balde rain | grep -oP '\d+(?= cents)')
-   ```
-   If rain < amount, warn: "Rain is only $X, you're trying to allocate $Y. This will result in negative rain. Continue? (y/N)"
+2. Read the signed `.rain` value from `balde status --json` in the budget
+   directory. If status fails or rain is missing or invalid, stop. If a
+   positive allocation exceeds rain, explain the resulting deficit and ask
+   for confirmation before allocating.
 3. Validate bucket_id — if invalid or ambiguous, ask user to specify
 4. Resolve duplicate bucket names if user provides name instead of ID (see Clarification Rules)
 
@@ -301,35 +330,30 @@ Transaction ID: 1  (Note: get from 'balde view transactions --json' if CLI outpu
 
 **Important:** The CLI transaction add response may show `id=` without a value. Use `balde view transactions --json` to get the actual ID.
 
-### balde init [--password] [--dir]
+### balde init [--password] [--dir] [--no-encryption]
 Initialize a new budget in a directory.
 
-**Clarification needed:**
-- If `--dir` not provided, confirm: "Initialize in current directory?"
-- **Non-interactive mode:** Use `echo "N" | balde init` to skip encryption prompt
-- Encryption: If user wants encryption, get password securely (use `--password` flag)
+**Before initializing:**
+- Make sure this is a new budget, not a lost one (see "Where the budget lives")
+- Create it only in a directory that survives sessions and is outside any git repository
+- Run `umask 077` first, so the files are readable by their owner only
+- Confirm the encryption choice. For a plain budget use `balde init --no-encryption`.
+  For encryption, have the user initialize locally or use approved secret injection.
 
 ```bash
-# Non-interactive (no encryption)
-cd /path/to/budget && echo "N" | balde init
+# Plain budget, no prompt
+cd /path/to/budget && balde init --no-encryption
 
-# Interactive (will prompt)
-cd /path/to/budget && balde init
-
-# With password
+# Encrypted budget
 cd /path/to/budget && balde init --password <pass>
+
+# Another directory
+balde init --no-encryption --dir /path/to/budget
 ```
 
-Output:
-```markdown
-✓ Budget initialized successfully
+**After initializing:** record the budget's absolute path and a non-sensitive label (see "Where the budget lives"). Then tell the user three things: where the budget lives, that this location is not a backup, and who runs backups and when.
 
-**Location:** /path/to/directory
-**Encryption:** Disabled (or password-protected if specified)
-**Default buckets:** 6 created (financial freedom, fixed costs, pleasures, comfort, knowledge, goals)
-```
-
-**Why use non-interactive mode:** In automated contexts, the encryption prompt may hang. Use `echo "N" | balde init` to skip it.
+**Why the flags:** without `--no-encryption`, `--password` or `BALDE_ENCRYPTION`, `balde init` prompts on stdin, which can hang an automated session.
 
 ### balde unlock [--password] [--db]
 Unlock an encrypted budget database.
@@ -340,11 +364,6 @@ Unlock an encrypted budget database.
 cd /path/to/budget && balde unlock [--password <pass>]
 ```
 
-Or with `--dir` flag (only command that supports it):
-```bash
-balde unlock --dir /path/to/budget [--password <pass>]
-```
-
 Output:
 ```markdown
 ✓ Database unlocked successfully
@@ -352,6 +371,10 @@ Output:
 **Session valid:** 30 minutes
 **Session file:** /tmp/balde-session-<hash>
 ```
+
+The unlock cache can expire or disappear between sessions. If locked, use
+approved secret injection (`BALDE_PASSWORD`) or ask the user to unlock locally
+in the same environment. Do not ask for passwords in chat or save the cache.
 
 ### balde lock
 Lock an encrypted database by invalidating the session.
@@ -370,8 +393,8 @@ Session invalidated
 Convert a plain database to encrypted.
 
 **Clarification needed:**
-- Confirm this action: "This will encrypt your database. Backup created automatically. Continue?"
-- Get password if not provided
+- Confirm this action: "This will encrypt your database and leave an unencrypted copy at balde.db.backup. A forgotten password cannot be recovered. Continue?"
+- Use approved secret injection or have the user run `balde encrypt` locally.
 
 ```bash
 cd /path/to/budget && balde encrypt [--password <pass>]
@@ -386,6 +409,10 @@ Output:
 ```
 
 **Why confirm:** Encryption is irreversible (without password). Users should be certain.
+
+**After encrypting:** The plaintext migration copy retains the old file's
+permissions. Restrict access, and ask before removing it after verifying the
+encrypted budget and an independent backup.
 
 ## Clarification Rules
 
@@ -419,9 +446,10 @@ Common CLI errors and how to present them:
 
 | Error Message | User-Facing Explanation | Suggested Fix |
 |---------------|-------------------------|---------------|
-| `budget already initialized` | A budget already exists in this directory | Use existing budget or init in different directory |
+| `budget already initialized` | A budget already exists in this directory | Use the existing budget; initialize elsewhere only when the user confirms they want a separate budget |
+| `read config: config not found` | `balde.json` is missing next to the database, probably from an interrupted copy | Stop. Do not run `balde init`; restore both files or ask the user |
 | `database is not encrypted` | Trying to unlock/encrypt a plain database | Use `balde encrypt` to add encryption |
-| `maximum of 8 buckets exceeded` | Free tier limit reached | Cannot delete buckets in current CLI; upgrade or reinitialize budget |
+| `maximum of 8 buckets exceeded` | Free tier limit reached | Archive an unused bucket with `balde bucket delete <id>`; it is not removed |
 | `passwords do not match` | Password confirmation failed | Re-enter password carefully |
 | `no active session` | Database is locked | Run `balde unlock` first |
 | `invalid amount: <input>` | Amount parse failed | Use format: `1234` (cents) or `1234.56` with configured separators |
@@ -437,25 +465,14 @@ Always show:
 When the user asks a budget-related question:
 
 1. **Understand intent:** Parse what they want (view, modify, analyze)
-2. **Check prerequisites:** Verify balde is installed, budget exists, DB is unlocked
+2. **Check prerequisites:** Verify balde is installed and locate the budget (see "Where the budget lives"); check the DB is unlocked
 3. **Navigate to budget directory:** Use `cd /path && balde command` pattern
 4. **Run command:** Execute appropriate `balde` command
 5. **Parse output:** Prefer `--json` for structured data, handle null fields, fallback to plain text
 6. **Format nicely:** Convert cents → currency, create markdown tables, handle edge cases
 7. **Present clearly:** Show results first, then context/stats
 
-Example response structure:
-```markdown
-<Optional: What I'm doing>
-I'll check your current bucket allocation status.
-
-<Command output formatted nicely>
-## Buckets Overview
-[... table ...]
-
-<Optional: Insights or next steps>
-You have $500 of rain available. Would you like to allocate to the "fixed costs" bucket?
-```
+An example of this structure is at the end of `references/command-reference.md`.
 
 ## Known CLI Limitations
 
@@ -464,10 +481,9 @@ The skill works around these current CLI limitations:
 - **No account deletion:** Accounts cannot be deleted once created; archive-style flows only exist for buckets (`balde bucket delete <id>` archives).
 - **No separate account view:** To see accounts, use `balde status --json` (no `balde view accounts` command).
 - **No transaction update:** Transactions cannot be edited once created (`balde transaction delete <id>` exists; edits require delete + re-add).
-- **Interactive init prompt:** `balde init` prompts for encryption. Use `echo "N" | balde init` for non-interactive mode.
-- **No --dir flag for most commands:** Only `init` and `unlock` support `--dir`. Run other commands from budget directory.
 
 ## References
 
 For detailed command signatures, argument types, and edge cases, see:
 - `references/command-reference.md` — Complete command documentation with I/O examples
+- `references/persistence.md` — Resume checklist, record format, encrypted budgets across sessions, and how to copy, verify and restore a budget
