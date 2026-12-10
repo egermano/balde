@@ -67,6 +67,23 @@ Never floats, anywhere. Amounts are `int64` cents from CLI parse to SQLite.
 
 All changes to `main` go through a PR, including the maintainer's. Keep PRs small and single-purpose; stack them if a bigger change needs slicing.
 
+## Releases
+
+Release Please opens or updates a release PR after releasable changes land on `main`.
+Review the version and `CHANGELOG.md` in that PR. Merging it creates the tag and
+a draft GitHub release. The Release workflow builds the tagged commit, uploads
+the binaries and checksums, then publishes the draft as an alpha prerelease.
+The workflow creates the tag before publishing, so the tag can appear before
+the release assets are available.
+
+If packaging or upload fails, leave the release in draft. In **Actions → Release → Run workflow**,
+select `main` and enter the existing draft's tag to retry. Don't create a new tag
+or publish the draft by hand.
+
+In **Settings → Actions → General → Workflow permissions**, enable **Allow GitHub
+Actions to create and approve pull requests**. GitHub may also ask a maintainer
+to approve CI runs on the release PR.
+
 ## Reporting bugs
 
 Use the bug issue template. Include the balde version (`balde --version`), OS/arch, and a reproduction with **synthetic data**. Security issues go to [SECURITY.md](SECURITY.md) — never a public issue.
