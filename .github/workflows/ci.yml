@@ -49,6 +49,9 @@ jobs:
       - name: Test Unix installer
         run: sh scripts/test-install.sh
 
+      - name: Test draft release publishing
+        run: bash scripts/test-publish-release.sh
+
   windows-installer:
     name: Windows installer
     runs-on: windows-latest
