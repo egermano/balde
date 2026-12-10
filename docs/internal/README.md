@@ -13,6 +13,7 @@ notes, not product documentation:
 ## Feature specs
 
 - [CLI-guided onboarding for a new Balde budget](cli-onboarding-spec.md)
+- [Report export plugin](report-export-plugin-spec.md)
 
 For documentation that reflects what actually works today, see the
 [README](../../README.md), the [plugin docs](../plugins/README.md) and the
