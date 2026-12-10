@@ -15,6 +15,7 @@ func TestUnlockCmd_PlainDB(t *testing.T) {
 
 	// Create a plain DB
 	cmd := newInitCmd()
+	cmd.Flags().Set("no-encryption", "true")
 	if err := cmd.RunE(cmd, []string{}); err != nil {
 		t.Fatalf("init failed: %v", err)
 	}

@@ -20,6 +20,7 @@ func TestEncryptCmd_PlainDBToEncrypted(t *testing.T) {
 
 	// Create a plain DB
 	cmd := newInitCmd()
+	cmd.Flags().Set("no-encryption", "true")
 	if err := cmd.RunE(cmd, []string{}); err != nil {
 		t.Fatalf("init failed: %v", err)
 	}
@@ -92,6 +93,7 @@ func TestEncryptCmd_NoPassword(t *testing.T) {
 
 	// Create plain DB
 	cmd := newInitCmd()
+	cmd.Flags().Set("no-encryption", "true")
 	if err := cmd.RunE(cmd, []string{}); err != nil {
 		t.Fatalf("init failed: %v", err)
 	}
@@ -112,6 +114,7 @@ func TestEncryptCmd_BackupNameCollision(t *testing.T) {
 
 	// Create plain DB
 	cmd := newInitCmd()
+	cmd.Flags().Set("no-encryption", "true")
 	if err := cmd.RunE(cmd, []string{}); err != nil {
 		t.Fatalf("init failed: %v", err)
 	}
@@ -146,6 +149,7 @@ func TestEncryptCmd_MigrationPreservesStateWithArchivedBucket(t *testing.T) {
 	t.Setenv("BALDE_PASSWORD", "")
 
 	cmd := newInitCmd()
+	cmd.Flags().Set("no-encryption", "true")
 	if err := cmd.RunE(cmd, []string{}); err != nil {
 		t.Fatalf("init failed: %v", err)
 	}

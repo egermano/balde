@@ -7,7 +7,7 @@ Complete documentation for every Balde CLI command, including signatures, input/
 | Command | JSON Output | Interactive Prompts |
 |---------|-------------|-------------------|
 | `balde init` | No | Yes (password, encryption) |
-| `balde unlock` | No | No (requires a password via flag or environment) |
+| `balde unlock` | No | Yes, when no password is supplied and stdin is a terminal |
 | `balde lock` | No | No |
 | `balde encrypt` | No | Yes (password confirmation) |
 | `balde account add` | No | No |
@@ -173,7 +173,7 @@ balde unlock --db ~/finances/balde.db
 | Error | Condition |
 |-------|-----------|
 | `database is not encrypted` | Plain database, unlock not needed |
-| `password required (use --password flag or BALDE_PASSWORD env var)` | No password provided and no env var. There is no interactive prompt |
+| `password required` | No password provided and no terminal. Have the user unlock locally or inject `BALDE_PASSWORD` through an approved secret mechanism |
 | `read config: config not found` | No `balde.json` next to the `--db` file |
 | `unlock failed: <error>` | Wrong password or crypto error |
 

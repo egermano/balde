@@ -10,7 +10,7 @@ import (
 func setupInitBudget(t *testing.T) {
 	t.Helper()
 	cmd := cli.NewRootCmd()
-	cmd.SetArgs([]string{"init"})
+	cmd.SetArgs([]string{"init", "--no-encryption"})
 	cmd.SetOut(os.Stdout)
 	cmd.SetErr(os.Stderr)
 	if err := cmd.Execute(); err != nil {

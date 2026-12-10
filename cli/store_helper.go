@@ -3,10 +3,10 @@ package cli
 import (
 	"fmt"
 	"os"
+	"path/filepath"
 
 	"github.com/egermano/balde/store"
 	"github.com/spf13/cobra"
-	"golang.org/x/term"
 )
 
 func openBudgetDB(cmd *cobra.Command) (store.Store, error) {
@@ -20,10 +20,10 @@ func openBudgetDB(cmd *cobra.Command) (store.Store, error) {
 		return nil, fmt.Errorf("read config: %w", err)
 	}
 
-	return openConfiguredBudgetDB(dbPath, config)
+	return openConfiguredBudgetDB(cmd, dbPath, config)
 }
 
-func openConfiguredBudgetDB(dbPath string, config store.Config) (store.Store, error) {
+func openConfiguredBudgetDB(cmd *cobra.Command, dbPath string, config store.Config) (store.Store, error) {
 	envPassword := os.Getenv("BALDE_PASSWORD")
 
 	s, err := store.OpenStore(dbPath, "", envPassword, config)
@@ -35,19 +35,11 @@ func openConfiguredBudgetDB(dbPath string, config store.Config) (store.Store, er
 		return nil, err
 	}
 
-	if envPassword != "" {
-		return nil, fmt.Errorf("unlock failed: %w", err)
+	dir, absErr := filepath.Abs(filepath.Dir(dbPath))
+	if absErr == nil {
+		guideUnlock(cmd, dir)
 	}
-
-	fmt.Print("Enter password: ")
-	bytePassword, err := term.ReadPassword(int(os.Stdin.Fd()))
-	if err != nil {
-		return nil, fmt.Errorf("read password: %w", err)
-	}
-	password := string(bytePassword)
-	fmt.Println()
-
-	return store.OpenStore(dbPath, password, "", config)
+	return nil, fmt.Errorf("unlock failed: %w", err)
 }
 
 func budgetDBPath(cmd *cobra.Command) (string, error) {

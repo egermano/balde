@@ -2,7 +2,6 @@ package cli
 
 import (
 	"fmt"
-	"os"
 	"strconv"
 
 	"github.com/egermano/balde/app"
@@ -29,6 +28,7 @@ func newAccountAddCmd() *cobra.Command {
 			accountType := core.AccountType(args[1])
 			balance, err := strconv.ParseInt(args[2], 10, 64)
 			if err != nil {
+				guideAccount(cmd, onboardingDir(cmd))
 				return fmt.Errorf("invalid balance: %s", args[2])
 			}
 
@@ -41,10 +41,12 @@ func newAccountAddCmd() *cobra.Command {
 			a := app.New("default", s)
 			acc, err := a.AddAccount(name, accountType, balance)
 			if err != nil {
+				guideWriteRecovery(cmd, onboardingDir(cmd))
 				return fmt.Errorf("add account: %w", err)
 			}
 
-			fmt.Fprintf(os.Stdout, "Account created: %s (%s) balance=%d id=%s\n", acc.Name, acc.Type, acc.Balance, acc.ID)
+			fmt.Fprintf(cmd.OutOrStdout(), "Account created: %s (%s) balance=%d id=%s\n", acc.Name, acc.Type, acc.Balance, acc.ID)
+			guideTransaction(cmd, onboardingDir(cmd), acc.ID)
 			return nil
 		},
 	}
