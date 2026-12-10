@@ -1,0 +1,21 @@
+{
+  "name": "export",
+  "version": "0.1.0",
+  "protocol": 1,
+  "title": "Report export",
+  "capabilities": [
+    {
+      "type": "command",
+      "name": "export",
+      "description": "Preview or save a budget report",
+      "report_export": true
+    }
+  ],
+  "permissions": {
+    "read": ["reports"]
+  },
+  "entrypoint": {
+    "build": "go build -o bin/export .",
+    "run": "bin/export"
+  }
+}
