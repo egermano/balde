@@ -2,6 +2,7 @@ package cli
 
 import (
 	"os"
+	"strings"
 	"testing"
 
 	"github.com/egermano/balde/store"
@@ -14,6 +15,7 @@ func TestInitCmd_PromptPassword(t *testing.T) {
 	os.Chdir(tmpDir)
 
 	cmd := newInitCmd()
+	cmd.SetIn(strings.NewReader("n\n"))
 	if err := cmd.RunE(cmd, []string{}); err != nil {
 		t.Fatalf("init command failed: %v", err)
 	}
@@ -88,6 +90,7 @@ func TestInitCmd_AlreadyInitialized(t *testing.T) {
 	os.Chdir(tmpDir)
 
 	cmd := newInitCmd()
+	cmd.Flags().Set("no-encryption", "true")
 	if err := cmd.RunE(cmd, []string{}); err != nil {
 		t.Fatalf("first init failed: %v", err)
 	}
@@ -110,7 +113,7 @@ func TestInitCmd_DifferentDir(t *testing.T) {
 	os.Chdir(tmpDir)
 
 	cmd := NewRootCmd()
-	cmd.SetArgs([]string{"init", "--dir", "budget"})
+	cmd.SetArgs([]string{"init", "--no-encryption", "--dir", "budget"})
 	if err := cmd.Execute(); err != nil {
 		t.Fatalf("init command failed: %v", err)
 	}

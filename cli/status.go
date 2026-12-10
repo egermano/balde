@@ -28,13 +28,16 @@ func newStatusCmd() *cobra.Command {
 			}
 
 			if asJSON {
-				return writeJSON(cmd, status)
+				if err := writeJSON(cmd, status); err != nil {
+					return err
+				}
+			} else {
+				fmt.Fprintf(cmd.OutOrStdout(), "Accounts: %d\n", len(status.Accounts))
+				fmt.Fprintf(cmd.OutOrStdout(), "Buckets: %d\n", len(status.Buckets))
+				fmt.Fprintf(cmd.OutOrStdout(), "Transactions: %d\n", len(status.Transactions))
+				fmt.Fprintf(cmd.OutOrStdout(), "Rain: %d cents\n", status.Rain)
 			}
-
-			fmt.Fprintf(cmd.OutOrStdout(), "Accounts: %d\n", len(status.Accounts))
-			fmt.Fprintf(cmd.OutOrStdout(), "Buckets: %d\n", len(status.Buckets))
-			fmt.Fprintf(cmd.OutOrStdout(), "Transactions: %d\n", len(status.Transactions))
-			fmt.Fprintf(cmd.OutOrStdout(), "Rain: %d cents\n", status.Rain)
+			guideFromStatus(cmd, onboardingDir(cmd), status)
 			return nil
 		},
 	}

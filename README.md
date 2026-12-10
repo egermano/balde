@@ -152,7 +152,7 @@ Encryption (optional, set at init or added later):
 
 ```sh
 balde encrypt                                 # migrate a plain budget to AES-256-GCM
-balde unlock                                  # requires BALDE_PASSWORD or --password
+balde unlock                                  # prompts in a terminal; automation can inject BALDE_PASSWORD
 balde lock                                    # invalidate the session
 ```
 

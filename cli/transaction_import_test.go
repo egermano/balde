@@ -242,8 +242,9 @@ func TestTransactionImportRejectsMissingFileAndInvalidOptions(t *testing.T) {
 func setupImportBudget(t *testing.T) string {
 	t.Helper()
 	dir := t.TempDir()
+	t.Chdir(dir)
 	for _, args := range [][]string{
-		{"init"},
+		{"init", "--no-encryption"},
 		{"account", "add", "fixture", "checking", "0"},
 	} {
 		if _, err := runImportCLI(dir, args...); err != nil {

@@ -47,7 +47,7 @@ func newTransactionImportCmd() *cobra.Command {
 				return fmt.Errorf("import CSV: %w", err)
 			}
 
-			s, err := openConfiguredBudgetDB(dbPath, config)
+			s, err := openConfiguredBudgetDB(cmd, dbPath, config)
 			if err != nil {
 				return fmt.Errorf("open db: %w", err)
 			}

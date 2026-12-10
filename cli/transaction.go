@@ -38,6 +38,7 @@ func newTransactionAddCmd() *cobra.Command {
 		RunE: func(cmd *cobra.Command, args []string) error {
 			amount, err := strconv.ParseInt(args[0], 10, 64)
 			if err != nil {
+				guideTransaction(cmd, onboardingDir(cmd), args[2])
 				return fmt.Errorf("invalid amount: %s", args[0])
 			}
 			description := args[1]
@@ -53,10 +54,12 @@ func newTransactionAddCmd() *cobra.Command {
 			a := app.New("default", s)
 			tx, err := a.AddTransaction(amount, description, time.Now(), accountID, bucketID)
 			if err != nil {
+				guideWriteRecovery(cmd, onboardingDir(cmd))
 				return fmt.Errorf("add transaction: %w", err)
 			}
 
 			fmt.Fprintf(cmd.OutOrStdout(), "Transaction created: amount=%d desc=%s id=%s\n", tx.Amount, tx.Description, tx.ID)
+			guideReport(cmd, onboardingDir(cmd))
 			return nil
 		},
 	}
