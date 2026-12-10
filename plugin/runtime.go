@@ -2,6 +2,7 @@ package plugin
 
 import (
 	"bufio"
+	"context"
 	"crypto/sha256"
 	"encoding/hex"
 	"encoding/json"
@@ -25,6 +26,8 @@ type Runner struct {
 	Meta    BudgetMeta
 	Timeout time.Duration
 	Stderr  io.Writer
+
+	report *reportExchange
 }
 
 // hostFunc describes a host function: its permission scope and direction.
@@ -53,7 +56,9 @@ func (r *Runner) Run(command string, args []string) (CommandResult, error) {
 		return CommandResult{}, err
 	}
 
-	cmd := exec.Command(artifact, "--balde-protocol", "1")
+	ctx, cancel := context.WithTimeout(context.Background(), r.Timeout)
+	defer cancel()
+	cmd := exec.CommandContext(ctx, artifact, "--balde-protocol", "1")
 	cmd.Dir = r.SrcDir
 	cmd.Env = cleanEnv()
 	cmd.Stderr = r.Stderr
@@ -135,7 +140,6 @@ func (r *Runner) Run(command string, args []string) (CommandResult, error) {
 	}()
 
 	var nextID int64 = 1
-	deadline := time.After(r.Timeout)
 	callPlugin := func(method string, params any) (*wireMessage, error) {
 		pendingMu.Lock()
 		id := nextID
@@ -164,8 +168,16 @@ func (r *Runner) Run(command string, args []string) (CommandResult, error) {
 		case msg := <-ch:
 			return msg, nil
 		case <-pluginGone:
+			select {
+			case msg := <-ch:
+				return msg, nil
+			default:
+			}
+			if ctx.Err() != nil {
+				return nil, fmt.Errorf("plugin: timeout waiting for %s response", method)
+			}
 			return nil, fmt.Errorf("plugin: process exited before answering %s", method)
-		case <-deadline:
+		case <-ctx.Done():
 			return nil, fmt.Errorf("plugin: timeout waiting for %s response", method)
 		}
 	}
@@ -195,9 +207,13 @@ func (r *Runner) Run(command string, args []string) (CommandResult, error) {
 
 	// execute the command
 	execParams := struct {
-		Command string   `json:"command"`
-		Args    []string `json:"args"`
+		Command string          `json:"command"`
+		Args    []string        `json:"args"`
+		Report  json.RawMessage `json:"report,omitempty"`
 	}{Command: command, Args: args}
+	if r.report != nil {
+		execParams.Report = r.report.request
+	}
 	execResp, err := callPlugin("command/execute", execParams)
 	if err != nil {
 		cmd.Process.Kill()
@@ -218,6 +234,12 @@ func (r *Runner) Run(command string, args []string) (CommandResult, error) {
 // dispatchHostCall enforces declared permissions and runs the call through
 // the app service — the same validation path as the CLI.
 func (r *Runner) dispatchHostCall(msg wireMessage) (json.RawMessage, *WireError) {
+	if r.report != nil && msg.Method == "host/appendArtifact" {
+		return r.report.append(msg.Params)
+	}
+	if r.report != nil {
+		return nil, &WireError{Code: -32000, Message: "E_PERM: report renderers receive only the selected report"}
+	}
 	fn, ok := hostFuncs[msg.Method]
 	if !ok {
 		return nil, &WireError{Code: -32601, Message: "E_METHOD: unknown host function " + msg.Method}

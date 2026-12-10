@@ -26,9 +26,10 @@ const (
 
 // Capability is one extension point declared by a plugin.
 type Capability struct {
-	Type        CapabilityType `json:"type"`
-	Name        string         `json:"name,omitempty"`
-	Description string         `json:"description,omitempty"`
+	Type         CapabilityType `json:"type"`
+	Name         string         `json:"name,omitempty"`
+	Description  string         `json:"description,omitempty"`
+	ReportExport bool           `json:"report_export,omitempty"`
 }
 
 // Permissions declare what data the plugin may read and write through host
@@ -72,7 +73,7 @@ func ParseManifest(data []byte) (Manifest, error) {
 var validName = regexp.MustCompile(`^[a-z0-9][a-z0-9-]*$`)
 
 var (
-	validReadScopes  = map[string]bool{"accounts": true, "buckets": true, "transactions": true}
+	validReadScopes  = map[string]bool{"accounts": true, "buckets": true, "transactions": true, "reports": true}
 	validWriteScopes = map[string]bool{"transactions": true, "allocate": true, "buckets": true}
 	validCapTypes    = map[CapabilityType]bool{
 		CapCommand:   true,
@@ -104,6 +105,9 @@ func (m Manifest) validate() error {
 			return fmt.Errorf("manifest: capability %d has unknown type %q", i, capability.Type)
 		}
 		if capability.Type != CapCommand {
+			if capability.ReportExport {
+				return errors.New("manifest: report_export requires a command capability")
+			}
 			continue
 		}
 		if capability.Name == "" {
