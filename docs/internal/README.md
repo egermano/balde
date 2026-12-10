@@ -10,6 +10,10 @@ notes, not product documentation:
 - They are written for the maintainer, in mixed English/Portuguese
 - They change without notice and are not a commitment
 
+## Feature specs
+
+- [CLI-guided onboarding for a new Balde budget](cli-onboarding-spec.md)
+
 For documentation that reflects what actually works today, see the
 [README](../../README.md), the [plugin docs](../plugins/README.md) and the
 [agent skill](../../.agents/skills/balde/SKILL.md).
