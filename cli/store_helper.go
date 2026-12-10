@@ -20,6 +20,10 @@ func openBudgetDB(cmd *cobra.Command) (store.Store, error) {
 		return nil, fmt.Errorf("read config: %w", err)
 	}
 
+	return openConfiguredBudgetDB(dbPath, config)
+}
+
+func openConfiguredBudgetDB(dbPath string, config store.Config) (store.Store, error) {
 	envPassword := os.Getenv("BALDE_PASSWORD")
 
 	s, err := store.OpenStore(dbPath, "", envPassword, config)

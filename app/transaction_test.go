@@ -72,6 +72,26 @@ func TestAddTransactionUncategorizedIncomeRaisesRain(t *testing.T) {
 	}
 }
 
+func TestImportTransactionsMatchesCategorizedHistoryByCalendarDate(t *testing.T) {
+	store := newMemoryStore()
+	mustCreateAccount(t, store, core.Account{Name: "Main", Type: core.AccountChecking})
+	mustCreateBucket(t, store, core.Bucket{Name: "comfort", BudgetID: "default"})
+	a := app.New("default", store)
+
+	day := time.Date(2026, 3, 12, 0, 0, 0, 0, time.UTC)
+	if _, err := a.AddTransaction(-100, "Fixture", day.Add(17*time.Hour), "acc-1", "bkt-1"); err != nil {
+		t.Fatal(err)
+	}
+	imported, skipped, err := a.ImportTransactions("acc-1", []app.TransactionImportRow{
+		{Date: day, Description: "Fixture", Amount: -100},
+		{Date: day.AddDate(0, 0, 1), Description: "Fixture", Amount: -100},
+		{Date: day, Description: "fixture", Amount: -100},
+	})
+	if err != nil || imported != 2 || skipped != 1 {
+		t.Fatalf("imported=%d skipped=%d err=%v; want imported=2 skipped=1", imported, skipped, err)
+	}
+}
+
 func TestListTransactionsReturnsDTOs(t *testing.T) {
 	store := newMemoryStore()
 	mustCreateAccount(t, store, core.Account{Name: "Main", Type: core.AccountChecking})
